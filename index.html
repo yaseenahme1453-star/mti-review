@@ -1981,6 +1981,7 @@ function renderTeacherHome() {
       <button class="btn-y" onclick="openWaComposer('group', [], null, true)">📢 رسالة للمجموعة</button>
       <button class="btn-out" onclick="openWaLateReminder()">⏰ تذكير المتأخرين</button>
       <button class="btn-out" onclick="openNewExamBuilder()">📝 امتحان جديد</button>
+      <button class="btn-ok" style="grid-column:1/-1" onclick="openAttendanceModal()">📋 تسجيل حضور محاضرة اليوم</button>
     </div>`;
 }
 
@@ -2023,6 +2024,7 @@ function renderTeacherStudents() {
       <div class="row">
         <button class="btn-g btn-sm" onclick="openAddStudentModal()">+ إضافة طالب</button>
         <button class="btn-out btn-sm" onclick="openBulkAddModal()">إضافة مجموعة</button>
+        <button class="btn-ok btn-sm" onclick="openAttendanceModal()">📋 تسجيل حضور</button>
       </div>
     </div>
     <div class="row" style="margin-bottom:10px">
@@ -2648,6 +2650,46 @@ async function sendGroupWa(openGrp) {
   const url = openGrp && courseObj().waGroup ? courseObj().waGroup : waShare(txt);
   window.open(url, '_blank', 'noopener');
   closeModal();
+}
+
+
+/* ==================== IN-APP ATTENDANCE (Teacher) ==================== */
+let ATT_SEL = new Set();
+function openAttendanceModal() {
+  const active = (D && D.students || []).filter(s => s.active);
+  ATT_SEL = new Set(active.map(s => s.seat));
+  const todayIso = new Date().toISOString().slice(0, 10);
+  renderAttendanceModal(todayIso);
+}
+function renderAttendanceModal(dateVal) {
+  const active = (D && D.students || []).filter(s => s.active);
+  showModal(`<div class="row-sb" style="margin-bottom:10px"><h3>📋 تسجيل حضور المحاضرة</h3><button class="btn-out btn-sm" onclick="closeModal()">✕</button></div>
+    <div class="field"><label>تاريخ المحاضرة</label><input id="att-date" type="date" value="${esc(dateVal)}"></div>
+    <div class="row-sb" style="margin-bottom:10px">
+      <span class="mut">الحاضرون: <b id="att-cnt">${ATT_SEL.size}</b> من ${active.length}</span>
+      <div class="row" style="gap:6px">
+        <button class="btn-out btn-sm" onclick="D.students.filter(s=>s.active).forEach(s=>ATT_SEL.add(s.seat));renderAttendanceModal(document.getElementById('att-date').value)">تحديد الكل</button>
+        <button class="btn-out btn-sm" onclick="ATT_SEL.clear();renderAttendanceModal(document.getElementById('att-date').value)">إلغاء الكل</button>
+      </div>
+    </div>
+    <div style="max-height:46vh;overflow-y:auto;margin-bottom:12px">
+      ${active.map(s => `<label class="card card-soft row-sb" style="padding:10px;margin-bottom:6px;cursor:pointer">
+        <span class="row"><input type="checkbox" ${ATT_SEL.has(s.seat) ? 'checked' : ''} onchange="if(this.checked)ATT_SEL.add(${s.seat});else ATT_SEL.delete(${s.seat});document.getElementById('att-cnt').textContent=ATT_SEL.size"> <b>${s.seat} — ${esc(s.name)}</b></span>
+        <span class="chip">${s.att}%</span>
+      </label>`).join('')}
+    </div>
+    <button id="att-save-btn" class="btn-g" style="width:100%" onclick="submitAttendance()">حفظ الحضور</button>`);
+}
+async function submitAttendance() {
+  const date = (document.getElementById('att-date').value || '').trim();
+  const btn = document.getElementById('att-save-btn');
+  btn.disabled = true;
+  const res = await api('saveAttendance', [TOK.t, { date, seats: [...ATT_SEL] }]);
+  btn.disabled = false;
+  if (!res || !res.ok) { toast(res && res.msg || 'تعذّر حفظ الحضور'); return; }
+  closeModal();
+  toast(`تم حفظ حضور ${res.count} طالبًا ليوم ${res.date}`);
+  loadTeacherDashboard(true);
 }
 
 /* ==================== MODAL ==================== */
